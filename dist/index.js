@@ -3592,7 +3592,11 @@ editHandlers.compositionstart = editHandlers.compositionupdate = view => {
     if (!view.composing) {
         view.domObserver.flush();
         let { state } = view, $pos = state.selection.$to;
-        if (state.selection instanceof TextSelection &&
+        // Only wrap the cursor for an empty selection. Some virtual keyboards
+        // (Samsung) start a composition over a non-empty selection before
+        // replacing it, and selecting the cursor wrapper would collapse the DOM
+        // selection so the composed text is inserted without deleting anything.
+        if (state.selection instanceof TextSelection && state.selection.empty &&
             (state.storedMarks ||
                 (!$pos.textOffset && $pos.parentOffset && $pos.nodeBefore.marks.some(m => m.type.spec.inclusive === false)) ||
                 chrome && windows && selectionBeforeUneditable(view))) { // Issue #1500
