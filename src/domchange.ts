@@ -1,5 +1,5 @@
 import {Fragment, DOMParser, TagParseRule, Node, Mark, ResolvedPos} from "prosemirror-model"
-import {Selection, TextSelection, Transaction} from "prosemirror-state"
+import {TextSelection, Transaction} from "prosemirror-state"
 
 import {selectionBetween, selectionFromDOM, selectionToDOM} from "./selection"
 import {selectionCollapsed, keyEvent, DOMNode} from "./dom"
@@ -12,7 +12,7 @@ import {EditorView} from "./index"
 // the modification is mapped over those before it is applied, in
 // readDOMChange.
 
-function parseBetween(view: EditorView, from_: number, to_: number) {
+function parseBetween(view: EditorView, from_: number, to_: number, addedNodes: readonly DOMNode[]) {
   let {node: parent, fromOffset, toOffset, from, to} = view.docView.parseRange(from_, to_)
 
   let domSel = view.domSelectionRange()
@@ -44,7 +44,7 @@ function parseBetween(view: EditorView, from_: number, to_: number) {
     to: toOffset,
     preserveWhitespace: $from.parent.type.whitespace == "pre" ? "full" : true,
     findPositions: find,
-    ruleFromNode,
+    ruleFromNode: ruleFromNode(addedNodes),
     context: $from
   })
   if (find && find[0].pos != null) {
@@ -55,10 +55,10 @@ function parseBetween(view: EditorView, from_: number, to_: number) {
   return {doc, sel, from, to}
 }
 
-function ruleFromNode(dom: DOMNode): Omit<TagParseRule, "tag"> | null {
+const ruleFromNode = (added: readonly DOMNode[]) => (dom: DOMNode): Omit<TagParseRule, "tag"> | null => {
   let desc = dom.pmViewDesc
   if (desc) {
-    return desc.parseRule()
+    return desc.parseRule(added)
   } else if (dom.nodeName == "BR" && dom.parentNode) {
     // Safari replaces the list item or table cell with a BR
     // directly in the list node (?!) if you delete the last
@@ -81,7 +81,7 @@ const isInline = /^(a|abbr|acronym|b|bd[io]|big|br|button|cite|code|data(list)?|
 export function readDOMChange(view: EditorView, from: number, to: number, typeOver: boolean, addedNodes: readonly DOMNode[]) {
   let compositionID = view.input.compositionPendingChanges || (view.composing ? view.input.compositionID : 0)
   view.input.compositionPendingChanges = 0
-  
+
   if (from < 0) {
     let origin = view.input.lastSelectionTime > Date.now() - 50 ? view.input.lastSelectionOrigin : null
     let newSel = selectionFromDOM(view, origin)
@@ -105,7 +105,7 @@ export function readDOMChange(view: EditorView, from: number, to: number, typeOv
   to = view.state.doc.resolve(to).after(shared + 1)
 
   let sel = view.state.selection
-  let parse = parseBetween(view, from, to)
+  let parse = parseBetween(view, from, to, addedNodes)
 
   let doc = view.state.doc, compare = doc.slice(parse.from, parse.to)
   let preferredPos, preferredSide: "start" | "end"
@@ -117,7 +117,6 @@ export function readDOMChange(view: EditorView, from: number, to: number, typeOv
     preferredPos = view.state.selection.from
     preferredSide = "start"
   }
-  let lastKeyCode = view.input.lastKeyCode;
   view.input.lastKeyCode = null
 
   let change = findDiff(compare.content, parse.doc.content, parse.from, preferredPos, preferredSide)
@@ -177,16 +176,13 @@ export function readDOMChange(view: EditorView, from: number, to: number, typeOv
   let $to = parse.doc.resolveNoCache(change.endB - parse.from)
   let $fromA = doc.resolve(change.start)
   let inlineChange = $from.sameParent($to) && $from.parent.inlineContent && $fromA.end() >= change.endA
-  let nextSel
   // If this looks like the effect of pressing Enter (or was recorded
   // as being an iOS enter press), just dispatch an Enter key instead.
   if (((browser.ios && view.input.lastIOSEnter > Date.now() - 225 &&
         (!inlineChange || addedNodes.some(n => n.nodeName == "DIV" || n.nodeName == "P"))) ||
        (!inlineChange && $from.pos < parse.doc.content.size &&
         (!$from.sameParent($to) || !$from.parent.inlineContent) &&
-        !/\S/.test(parse.doc.textBetween($from.pos, $to.pos, "", "")) &&
-        (nextSel = Selection.findFrom(parse.doc.resolve($from.pos + 1), 1, true)) &&
-        nextSel.head > $from.pos && lastKeyCode !== 229)) &&
+        $from.pos < $to.pos && !/\S/.test(parse.doc.textBetween($from.pos, $to.pos, "", "")))) &&
       view.someProp("handleKeyDown", f => f(view, keyEvent(13, "Enter")))) {
     view.input.lastIOSEnter = 0
     return
@@ -272,6 +268,8 @@ export function readDOMChange(view: EditorView, from: number, to: number, typeOv
       let deflt = () => mkTr(view.state.tr.insertText(text, chFrom, chTo))
       if (!view.someProp("handleTextInput", f => f(view, chFrom, chTo, text, deflt)))
         view.dispatch(deflt())
+    } else {
+      view.dispatch(mkTr())
     }
   } else {
     view.dispatch(mkTr())
@@ -353,33 +351,23 @@ function skipClosingAndOpening($pos: ResolvedPos, fromEnd: boolean, mayOpen: boo
 }
 
 function findDiff(a: Fragment, b: Fragment, pos: number, preferredPos: number, preferredSide: "start" | "end") {
-  let start = a.findDiffStart(b, pos)
+  let start = a.findDiffStart(b, pos), lenA = pos + a.size, lenB = pos + b.size
   if (start == null) return null
-  let {a: endA, b: endB} = a.findDiffEnd(b, pos + a.size, pos + b.size)!
+  let {a: endA, b: endB} = a.findDiffEnd(b, lenA, lenB)!
   if (preferredSide == "end") {
     let adjust = Math.max(0, start - Math.min(endA, endB))
     preferredPos -= endA + adjust - start
   }
-  if (endA < start && a.size < b.size) {
+  if (endA < start && lenA < lenB) {
     let move = preferredPos <= start && preferredPos >= endA ? start - preferredPos : 0
     start -= move
-    if (start && start < b.size && isSurrogatePair(b.textBetween(start - 1, start + 1)))
-      start += move ? 1 : -1
     endB = start + (endB - endA)
     endA = start
   } else if (endB < start) {
     let move = preferredPos <= start && preferredPos >= endB ? start - preferredPos : 0
     start -= move
-    if (start && start < a.size && isSurrogatePair(a.textBetween(start - 1, start + 1)))
-      start += move ? 1 : -1
     endA = start + (endA - endB)
     endB = start
   }
   return {start, endA, endB}
-}
-
-function isSurrogatePair(str: string) {
-  if (str.length != 2) return false
-  let a = str.charCodeAt(0), b = str.charCodeAt(1)
-  return a >= 0xDC00 && a <= 0xDFFF && b >= 0xD800 && b <= 0xDBFF
 }

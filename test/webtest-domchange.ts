@@ -294,6 +294,14 @@ describe("DOM change", () => {
     ist(view.state.selection.head, 6)
   })
 
+  it("works when a node's contentDOM is completely replaced", () => {
+    let view = tempEditor({doc: doc(p("one"), pre("two<a>"))})
+    view.dom.querySelector("pre")!.innerHTML = "<font>q</font>"
+    view.dispatchEvent({type: "input"} as Event)
+    flush(view)
+    ist(view.state.doc, doc(p("one"), pre("q")), eq)
+  })
+
   it("doesn't redraw content with marks when typing in front", () => {
     let view = tempEditor({doc: doc(p("foo", em("bar"), strong("baz")))})
     let bar = findTextNode(view.dom, "bar")!, foo = findTextNode(view.dom, "foo")!
@@ -465,5 +473,22 @@ describe("DOM change", () => {
     ist(steps.length, 1)
     ist((steps[0] as any).from, 1)
     ist((steps[0] as any).slice.content.toString(), '<"💎">')
+  })
+
+  it("doesn't create steps in the middle of surrogate pairs when overwriting", () => {
+    // 𝛾 (U+1D6FE) and 𝛽 (U+1D6FD) are astral chars that share the same high
+    // surrogate (\uD835) and differ only in the low surrogate. Overwriting one
+    // with the other produces a non-UTF-8 step content and resulting document.
+    let steps: Step[] = [], view = tempEditor({
+      doc: doc(p("𝛾<a>")),
+      dispatchTransaction(tr) {
+        steps = tr.steps
+        view.updateState(view.state.apply(tr))
+      }
+    })
+    findTextNode(view.dom, "𝛾")!.nodeValue = "𝛽"
+    flush(view)
+    ist(steps.length, 1)
+    ist((steps[0] as any).slice.content.toString(), '<"𝛽">')
   })
 })
