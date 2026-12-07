@@ -402,7 +402,6 @@ class MouseDown {
   extend: boolean
   // Information about the node that this may drag
   mightDrag: {node: Node, elt: Element | undefined, pos: number, addAttr: boolean} | boolean
-  didMove = false
   lastPos: number = -1
 
   // Anchor for the selection. With shift held, this will be the
@@ -504,7 +503,7 @@ class MouseDown {
     if (this.view.state.doc != this.startDoc) pos = this.view.posAtCoords(eventCoords(event))
     if (!pos) return
 
-    if (!this.didMove) {
+    if (this.mightDrag) {
       this.maybeRunHandler(pos, event) || this.select(pos, true)
     }
     event.preventDefault()
@@ -515,9 +514,8 @@ class MouseDown {
       this.done()
       return
     }
-    if (!this.didMove &&
+    if (this.mightDrag &&
         (Math.abs(this.event.x - event.clientX) > 8 || Math.abs(this.event.y - event.clientY) > 8)) {
-      this.didMove = true
       this.mightDrag = false
     }
     if (!this.mightDrag) {
