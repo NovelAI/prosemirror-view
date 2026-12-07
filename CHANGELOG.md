@@ -1,3 +1,13 @@
+## 1.44.2 (2026-12-07)
+
+### Bug fixes
+
+Fix regression in compatibility with Safari 18.6 and lower when in a shadow root.
+
+Fix an issue where drag-selection could reset the selection at the end when only moving a small distance.
+
+Fix an issue where a stale selection state could stick around when the DOM selection was moved at the same as the editor gained focus.
+
 ## 1.44.1 (2026-12-04)
 
 ### Bug fixes
