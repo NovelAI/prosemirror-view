@@ -97,10 +97,10 @@ export class DOMSelState {
     if (!sel) {
       this.active = false
       this.range = StoredDOMSel.null
-      return
+      return false
     }
+    if (this.range.eq(sel) && this.active && this.synced) return false
     this.active = true
-    if (this.range.eq(sel)) return false
     this.range = sel
     this.synced = false
     return true
