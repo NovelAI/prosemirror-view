@@ -402,6 +402,7 @@ class MouseDown {
   extend: boolean
   // Information about the node that this may drag
   mightDrag: {node: Node, elt: Element | undefined, pos: number, addAttr: boolean} | boolean
+  didMove = false
   lastPos: number = -1
 
   // Anchor for the selection. With shift held, this will be the
@@ -476,7 +477,7 @@ class MouseDown {
     view.root.addEventListener("mouseup", this.up = this.up.bind(this) as any)
     view.root.addEventListener("mousemove", this.move = this.move.bind(this) as any)
 
-    if (!this.mightDrag) this.select(this.startPos, true)
+    if (!this.mightDrag) this.select(this.startPos)
   }
 
   done() {
@@ -491,7 +492,7 @@ class MouseDown {
   maybeRunHandler(pos: {pos: number, inside: number}, event: MouseEvent) {
     let handler = this.type == "singleClick" ? handleSingleClick
       : this.type == "doubleClick" ? handleDoubleClick : handleTripleClick
-    return handler(this.view, pos.pos, pos.inside, event, this.selectNode)
+    return !!handler(this.view, pos.pos, pos.inside, event, this.selectNode)
   }
 
   up(event: MouseEvent) {
@@ -503,9 +504,9 @@ class MouseDown {
     if (this.view.state.doc != this.startDoc) pos = this.view.posAtCoords(eventCoords(event))
     if (!pos) return
 
-    if (this.mightDrag) {
-      this.maybeRunHandler(pos, event) || this.select(pos, true)
-    }
+    let handled = false
+    if (!this.didMove) handled = this.maybeRunHandler(pos, event)
+    if (!handled && this.lastPos < 0) this.select(pos)
     event.preventDefault()
   }
 
@@ -514,19 +515,22 @@ class MouseDown {
       this.done()
       return
     }
-    if (this.mightDrag &&
+    if (!this.didMove &&
         (Math.abs(this.event.x - event.clientX) > 8 || Math.abs(this.event.y - event.clientY) > 8)) {
+      this.didMove = true
       this.mightDrag = false
     }
     if (!this.mightDrag) {
       let pos = this.view.posAtCoords(eventCoords(event))
-      if (pos) this.select(pos, false)
+      if (pos) this.select(pos)
     }
     event.preventDefault()
   }
 
-  select(pos: {pos: number, inside: number, affinity: -1 | 0 | 1}, first: boolean) {
+  select(pos: {pos: number, inside: number, affinity: -1 | 0 | 1}) {
     if (pos.pos == this.lastPos) return
+    let first = this.lastPos < 0
+    if (!first) this.didMove = true
     this.lastPos = pos.pos
 
     let {view} = this, {doc} = view.state
