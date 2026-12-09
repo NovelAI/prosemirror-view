@@ -120,8 +120,9 @@ export function isOnEdge(node: Node, offset: number, parent: Node) {
     node = node.parentNode!
     if (!node) return false
     atStart = atStart && index == 0
-    atEnd = atEnd && index == nodeSize(node)
+    atEnd = atEnd && index == nodeSize(node) - 1
   }
+  return false
 }
 
 export function hasNodeDesc(dom: Node, isBlock = false) {
