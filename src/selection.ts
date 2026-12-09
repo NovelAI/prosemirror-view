@@ -152,14 +152,18 @@ export class DOMSelState {
   }
 }
 
+function composedRange(view: EditorView, sel: DOMSelection) {
+  if (!sel.getComposedRanges) return null
+  let ranges = sel.getComposedRanges(
+    browser.safari_version < 19 ? view.root as any : {shadowRoots: [view.root as ShadowRoot]})
+  return ranges.length ? ranges[0] : null
+}
+
 // Used to work around the fact that is is rather hard to get the
 // selection in a shadow root in Safari.
 function safariShadowSelectionRange(view: EditorView, selection: DOMSelection): DOMSelectionRange | null {
-  if (selection.getComposedRanges) {
-    let range = selection.getComposedRanges(
-      browser.safari_version < 19 ? view.root as any : {shadowRoots: [view.root as ShadowRoot]})[0]
-    if (range) return rangeToSelectionRange(view, range)
-  }
+  let range = composedRange(view, selection)
+  if (range) return rangeToSelectionRange(view, range)
 
   let found: StaticRange | undefined
   function read(event: InputEvent) {
@@ -347,8 +351,8 @@ function setSelection(
       domSel.modify("move", affinity > 0 ? "backward" : "forward", "lineboundary")
       let {focusNode, focusOffset} = domSel
       if (browser.safari && view.root.nodeType == 11) {
-        let ranges = domSel.getComposedRanges({shadowRoots: [view.root as ShadowRoot]})
-        if (ranges.length) { focusNode = ranges[0].startContainer; focusOffset = ranges[0].startOffset }
+        let range = composedRange(view, domSel)
+        if (range) { focusNode = range.startContainer; focusOffset = range.startOffset }
       }
       if (isEquivalentPosition(node, offset, focusNode, focusOffset)) return
     }
