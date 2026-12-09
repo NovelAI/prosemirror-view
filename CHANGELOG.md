@@ -1,3 +1,13 @@
+## 1.44.3 (2026-12-09)
+
+### Bug fixes
+
+Fix a regression where handlers like `handleClick` were no longer called.
+
+Fix another crash on Safari in a shadow root.
+
+Fix inappropriate node selections being created for DOM selections just inside of inline atom nodes.
+
 ## 1.44.2 (2026-12-07)
 
 ### Bug fixes
