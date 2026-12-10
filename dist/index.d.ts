@@ -502,6 +502,7 @@ declare class EditorView {
     }): {
         pos: number;
         inside: number;
+        affinity: -1 | 0 | 1;
     } | null;
     /**
     Returns the viewport rectangle at a given document position.
@@ -731,6 +732,12 @@ interface EditorProps<P = any> {
     reading a DOM selection between the given anchor and head.
     */
     createSelectionBetween?: (this: P, view: EditorView, anchor: ResolvedPos, head: ResolvedPos) => Selection | null;
+    /**
+    Check and optionally adjust a selection created from positions
+    read from the DOM. Can just return the selection it was given
+    when not making adjustments.
+    */
+    adjustSelectionFromDOM?: (this: P, view: EditorView, selection: Selection) => Selection;
     /**
     The [parser](https://prosemirror.net/docs/ref/#model.DOMParser) to use when reading editor changes
     from the DOM. Defaults to calling
