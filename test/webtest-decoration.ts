@@ -86,6 +86,75 @@ describe("DecorationSet", () => {
     ist(str(set), "[]")
   })
 
+  describe("forChild", () => {
+    for (let count of [0, 1, 8, 31, 32, 33, 64]) {
+      it(`finds decorated children among gaps with ${count} child sets`, () => {
+        let paragraphs = [], decorations = []
+        for (let i = 0; i < count * 2 + 1; i++) {
+          paragraphs.push(p("abc"))
+          if (i % 2) decorations.push(Decoration.inline(i * 5 + 2, i * 5 + 3, {}, {name: String(i)}))
+        }
+        let d = doc(...paragraphs), set = DecorationSet.create(d, decorations)
+        d.forEach((node, offset, index) => {
+          let child = set.forChild(offset, node)
+          if (index % 2) {
+            let found = child.locals(node)
+            ist(arrayStr(found), "1-2")
+            ist(found[0].spec.name, String(index))
+            ist(child, set.children[(index - 1) / 2 * 3 + 2])
+          } else {
+            ist(child, DecorationSet.empty)
+          }
+        })
+      })
+    }
+
+    it("clips spanning inline decorations alongside child decorations", () => {
+      let paragraphs = [], decorations = []
+      for (let i = 0; i < 64; i++) {
+        paragraphs.push(p("abc"))
+        decorations.push(Decoration.inline(i * 5 + 2, i * 5 + 3, {}, {name: "child"}))
+      }
+      let d = doc(...paragraphs)
+      decorations.push(Decoration.inline(3, d.content.size - 3, {}, {name: "spanning"}))
+      let set = DecorationSet.create(d, decorations)
+      for (let index of [0, 32, 63]) {
+        let node = d.child(index), found: Decoration[] = []
+        set.forChild(index * 5, node).forEachSet(child => found.push(...child.find()))
+        let spanning = found.filter(dec => dec.spec.name == "spanning")
+        ist(arrayStr(spanning), index == 0 ? "2-3" : index == 63 ? "0-1" : "0-3")
+        ist(arrayStr(found.filter(dec => dec.spec.name == "child")), "1-2")
+      }
+    })
+
+    it("finds children after adding, removing, and mapping decorations", () => {
+      let paragraphs = [], decorations = []
+      for (let i = 0; i < 64; i++) {
+        paragraphs.push(p("abc"))
+        decorations.push(Decoration.inline(i * 5 + 2, i * 5 + 3, {}, {name: String(i)}))
+      }
+      let d = doc(...paragraphs), set = DecorationSet.create(d, decorations.slice(1))
+      set = set.add(d, [decorations[0]]).remove([decorations[32]])
+      let tr = new Transform(d).insert(0, p("new")).delete(5, 10)
+      set = set.map(tr.mapping, tr.doc)
+      tr.doc.forEach((node, offset, index) => {
+        let child = set.forChild(offset, node)
+        if (index == 0 || index == 32) {
+          ist(child, DecorationSet.empty)
+        } else {
+          let found = child.locals(node)
+          ist(arrayStr(found), "1-2")
+          ist(found[0].spec.name, String(index))
+        }
+      })
+    })
+
+    it("returns no decorations for a leaf node", () => {
+      let d = doc(p("abc")), set = build(d, {from: 2, to: 3})
+      ist(set.forChild(0, schema.nodes.horizontal_rule.create()), DecorationSet.empty)
+    })
+  })
+
   describe("find", () => {
     it("finds all when no arguments are given", () => {
       let set = build(doc(p("a"), p("b")), {from: 1, to: 2}, {pos: 3})
@@ -100,6 +169,25 @@ describe("DecorationSet", () => {
     it("finds decorations at the edge of the range", () => {
       let set = build(doc(p("a"), p("b")), {from: 1, to: 2}, {pos: 3}, {from: 4, to: 5})
       ist(arrayStr(set.find(2, 3)), "3-3, 1-2")
+    })
+
+    it("includes all local decorations starting at the end of the range", () => {
+      let set = build(doc(p("abcdef")), {pos: 6}, {pos: 2, name: "X"}, {pos: 1},
+                      {pos: 2, name: "Y"}, {pos: 4})
+      ist(arrayStr(set.find(1, 2)), "1-1, 2-2, 2-2")
+      ist(set.find(1, 2, spec => spec.name == "Y").map(d => d.spec.name).join(), "Y")
+    })
+
+    it("finds decorations at a zero-width range", () => {
+      let set = build(doc(p("abcdef")), {from: 1, to: 3}, {pos: 3}, {from: 3, to: 5}, {pos: 6})
+      ist(arrayStr(set.find(3, 3)), "1-3, 3-3, 3-5")
+    })
+
+    it("finds nested decorations before a child starting at the range end", () => {
+      let set = build(doc(blockquote(p("a")), blockquote(p("b")), blockquote(p("c"))),
+                      {from: 2, to: 3}, {pos: 5}, {from: 7, to: 8}, {from: 12, to: 13})
+      ist(arrayStr(set.find(3, 5)), "5-5, 2-3")
+      ist(arrayStr(set.find(5, 5)), "5-5")
     })
 
     it("returns the correct offset for deeply nested decorations", () => {

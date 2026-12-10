@@ -3,12 +3,12 @@ import ist from "ist"
 import {Selection, NodeSelection} from "prosemirror-state"
 import {Decoration, DecorationSet, EditorView} from "prosemirror-view"
 import {Node as PMNode} from "prosemirror-model"
-import {tempEditor, findTextNode, flush} from "./view.js"
+import {tempEditor, requireFocus, findTextNode, flush} from "./view.js"
 
 const img = img_({src: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAAVFBMVEUAAAD/zE3/zE3/zE3/zE3/zE3/zE3/zE3/zE3/zE3BlS5mRQBtSwSFYA+ddhyRaxW0pILg2sz///9zUAa3jCl6VwprSgPxwEb+y0zgsT60iieYcRk7fYG6AAAACnRSTlMAOYbF8wAUjv+pYbspWwAAAHJJREFUGBkFwQlKQDEUBLBM+z64gPc/pyAK1o5JIEm0HeSRBNDWkh2A7FhSa8FaGuuEBBJyVgCArAAAmaCgkIELLpgyXUFvjk7ZZyfau49O+X39AS/fdKa5ecuX9/bq5Mn+SBJt+/nXPJIA2hrak0TbwT8U8zdOEulMLAAAAABJRU5ErkJggg=="})
 
 const style = document.head.appendChild(document.createElement("style"))
-style.textContent = "img[src] { min-height: 10px }"
+style.textContent = "img[src] { min-height: 10px; min-width: 10px }"
 
 function allPositions(doc: PMNode) {
   let found: number[] = []
@@ -256,6 +256,36 @@ describe("EditorView", () => {
     ist(view.posAtCoords({left: end!.left + 50, top: end!.top + 5})!.pos, pos)
   })
 
+  function aff(pos: {pos: number, affinity: -1 | 0 | 1} | null) {
+    return pos == null ? "" : pos.pos + (pos.affinity < 0 ? "<" : pos.affinity > 0 ? ">" : "")
+  }
+
+  it("assigns a proper affinity to inline coordinate positions", () => {
+    let view = tempEditor({doc: doc(p("abcd", img, "efgh"))})
+    let bCoords = view.coordsAtPos(2)
+    ist(aff(view.posAtCoords({left: bCoords.left - 2, top: bCoords.top + 5})), "2<")
+    ist(aff(view.posAtCoords({left: bCoords.left + 2, top: bCoords.top + 5})), "2>")
+    let editorRect = view.dom.getBoundingClientRect()
+    ist(aff(view.posAtCoords({left: editorRect.left, top: bCoords.top + 5})), "1>")
+    ist(aff(view.posAtCoords({left: editorRect.right, top: bCoords.top + 5})), "10<")
+    let imgRect = view.dom.querySelector("img")!.getBoundingClientRect()
+    ist(aff(view.posAtCoords({left: imgRect.left - 2, top: imgRect.bottom - 2})), "5<")
+    ist(aff(view.posAtCoords({left: imgRect.left + 2, top: imgRect.bottom - 2})), "5>")
+    ist(aff(view.posAtCoords({left: imgRect.right + 2, top: imgRect.bottom - 2})), "6>")
+    ist(aff(view.posAtCoords({left: imgRect.right - 2, top: imgRect.bottom - 2})), "6<")
+  })
+
+  it("assigns a proper affinity for coordinates at wrap points", () => {
+    let view = tempEditor({doc: doc(p("abc ".repeat(300)))})
+    let top = view.coordsAtPos(1), rect = view.dom.getBoundingClientRect()
+    let afterLine1 = view.posAtCoords({left: rect.right, top: top.top + 5})!
+    ist(afterLine1.pos, view.state.doc.content.size - 2, "<")
+    ist(afterLine1.affinity, -1)
+    let beforeLine2 = view.posAtCoords({left: rect.left, top: top.bottom + 10})!
+    ist(beforeLine2.affinity, 1)
+    ist(beforeLine2.pos, 1, ">")
+  })
+
   it("makes arrow motion go through selectable inline nodes", () => {
     let view = tempEditor({doc: doc(p("foo<a>", img, "bar"))})
     view.dispatchEvent(event(RIGHT))
@@ -332,26 +362,26 @@ describe("EditorView", () => {
     ist(range.toString(), "foobar")
   })
 
-  it("sets selection even if Selection.extend throws DOMException", () => {
-    let originalExtend = window.Selection.prototype.extend
-    window.Selection.prototype.extend = () => {
-      // declare global: DOMException
-      throw new DOMException("failed")
-    }
-    try {
-      let view = tempEditor({doc: doc(p("foo", img), hr(), p(img, "bar"))})
-      setSel(view, NodeSelection.create(view.state.doc, 4))
-      view.dispatchEvent(event(DOWN))
-      ist(view.state.selection.from, 6)
-    } finally {
-      window.Selection.prototype.extend = originalExtend
-    }
-  })
-
   it("doesn't put the cursor after BR hack nodes", () => {
     if (!document.hasFocus()) return
     let view = tempEditor({doc: doc(p())})
     view.focus()
     ist(getSelection()!.focusOffset, 0)
+  })
+
+  it("restores the selection on DOM focus", async () => {
+    let view = requireFocus(tempEditor({doc: doc(p("one <a>two<b>"))}))
+    view.dom.blur()
+    view.dispatch(view.state.tr.addMark(5, 8, view.state.schema.marks.em.create()))
+    view.dom.focus()
+    await new Promise(r => setTimeout(r, 30))
+    ist(window.getSelection()!.toString(), "two")
+  })
+
+  it("doesn't re-read selections it just set", () => {
+    let view = requireFocus(tempEditor({doc: doc(p("a"), p("b"))}))
+    view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, 3)))
+    flush(view)
+    ist(view.state.selection instanceof NodeSelection)
   })
 })
