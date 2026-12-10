@@ -3512,6 +3512,7 @@ var MouseDown = function () {
     this.didMove = false;
     this.lastPos = -1;
     this.anchorRange = null;
+    this.anchorRef = null;
     this.startDoc = view.state.doc;
     this.selectNode = !!event[selectNodeModifier];
     this.extend = event.shiftKey;
@@ -3531,6 +3532,7 @@ var MouseDown = function () {
         x: (rect.left + rect.right) / 2 - startBase.x,
         y: (rect.top + rect.bottom) / 2 - startBase.y
       };
+      this.setAnchorRef();
     } else {
       this.anchorOffset = {
         x: event.clientX - startBase.x,
@@ -3640,6 +3642,7 @@ var MouseDown = function () {
       if (!selection) return;
       if (first && !this.extend) {
         this.anchorRange = selection;
+        this.setAnchorRef();
       } else if (!first || this.extend) {
         if (!doc.eq(this.anchorDoc)) this.restoreAnchor();
         if (this.anchorRange && this.anchorRange.from < selection.from) selection = selectionBetween(view, doc.resolve(this.anchorRange.from), doc.resolve(selection.to));else if (this.anchorRange && this.anchorRange.to > selection.to) selection = selectionBetween(view, doc.resolve(this.anchorRange.to), doc.resolve(selection.from));
@@ -3651,9 +3654,59 @@ var MouseDown = function () {
       }
     }
   }, {
+    key: "setAnchorRef",
+    value: function setAnchorRef() {
+      this.anchorRef = null;
+      var range = this.anchorRange;
+      if (!range) return;
+      var view = this.view,
+        $from = view.state.doc.resolve(range.from),
+        depth = $from.sharedDepth(range.to);
+      var node, start;
+      if (depth > 0) {
+        node = $from.node(depth);
+        start = $from.before(depth);
+      } else {
+        node = $from.nodeAfter;
+        start = range.from;
+        if (!node || range.to > start + node.nodeSize) return;
+      }
+      var dom = view.nodeDOM(start);
+      if (!dom || !isElt(dom)) return;
+      var rect = dom.getBoundingClientRect(),
+        base = docBase(view);
+      this.anchorRef = {
+        dom: dom,
+        node: node,
+        from: range.from - start,
+        to: range.to - start,
+        x: rect.left - base.x,
+        y: rect.top - base.y
+      };
+    }
+  }, {
     key: "restoreAnchor",
     value: function restoreAnchor() {
-      var base = docBase(this.view);
+      var view = this.view,
+        ref = this.anchorRef,
+        base = docBase(view);
+      var desc = ref && view.dom.contains(ref.dom) ? ref.dom.pmViewDesc : null;
+      if (ref && desc && desc.node && desc.node.eq(ref.node)) {
+        var start = desc.posBefore,
+          rect = ref.dom.getBoundingClientRect();
+        this.anchorRange = {
+          from: start + ref.from,
+          to: start + ref.to
+        };
+        this.anchorDoc = view.state.doc;
+        this.anchorOffset = {
+          x: this.anchorOffset.x + (rect.left - base.x - ref.x),
+          y: this.anchorOffset.y + (rect.top - base.y - ref.y)
+        };
+        ref.x = rect.left - base.x;
+        ref.y = rect.top - base.y;
+        return;
+      }
       var pos = this.view.posAtCoords({
         left: this.anchorOffset.x + base.x,
         top: this.anchorOffset.y + base.y
@@ -3664,6 +3717,7 @@ var MouseDown = function () {
         var _doc = this.view.state.doc;
         this.anchorRange = this.type == "singleClick" ? clickedRange(this.view, _doc, pos) : this.type == "doubleClick" ? getWordAt(_doc, pos.pos) : selectionForTripleClick(_doc, pos.inside, false);
         this.anchorDoc = this.view.state.doc;
+        this.setAnchorRef();
       }
     }
   }]);

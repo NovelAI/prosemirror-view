@@ -384,4 +384,21 @@ describe("EditorView", () => {
     flush(view)
     ist(view.state.selection instanceof NodeSelection)
   })
+
+  it("keeps the mouse selection anchor when content is inserted before it", () => {
+    let view = tempEditor({doc: doc(p("one"), p("two"), p("three"))})
+    let mouse = (type: string, pos: number) => {
+      let coords = view.coordsAtPos(pos)
+      ;(type == "mousedown" ? view.dom : document).dispatchEvent(new MouseEvent(type, {
+        clientX: coords.left, clientY: (coords.top + coords.bottom) / 2,
+        button: 0, buttons: type == "mouseup" ? 0 : 1, bubbles: true, cancelable: true
+      }))
+    }
+    mouse("mousedown", 13)
+    view.dispatch(view.state.tr.insert(0, view.state.schema.node("paragraph", null, view.state.schema.text("zero"))))
+    mouse("mousemove", 8)
+    mouse("mouseup", 8)
+    ist(view.state.selection.anchor, 19)
+    ist(view.state.selection.head, 8)
+  })
 })

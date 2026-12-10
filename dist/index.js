@@ -3656,6 +3656,10 @@ class MouseDown {
         // original start selection. Otherwise, it'll be the selection
         // created for the initial position.
         this.anchorRange = null;
+        // The document node around the anchor, with the anchor's offsets
+        // relative to its start and the position of its DOM element at that
+        // time.
+        this.anchorRef = null;
         this.startDoc = view.state.doc;
         this.selectNode = !!event[selectNodeModifier];
         this.extend = event.shiftKey;
@@ -3668,6 +3672,7 @@ class MouseDown {
                 : view.coordsAtPos(sel.anchor);
             this.anchorOffset = { x: (rect.left + rect.right) / 2 - startBase.x,
                 y: (rect.top + rect.bottom) / 2 - startBase.y };
+            this.setAnchorRef();
         }
         else {
             this.anchorOffset = { x: event.clientX - startBase.x, y: event.clientY - startBase.y };
@@ -3776,6 +3781,7 @@ class MouseDown {
             return;
         if (first && !this.extend) {
             this.anchorRange = selection;
+            this.setAnchorRef();
         }
         else if (!first || this.extend) {
             if (!doc.eq(this.anchorDoc))
@@ -3791,8 +3797,43 @@ class MouseDown {
             view.input.mouseSelecting = null;
         }
     }
+    setAnchorRef() {
+        this.anchorRef = null;
+        let range = this.anchorRange;
+        if (!range)
+            return;
+        let { view } = this, $from = view.state.doc.resolve(range.from), depth = $from.sharedDepth(range.to);
+        let node, start;
+        if (depth > 0) {
+            node = $from.node(depth);
+            start = $from.before(depth);
+        }
+        else {
+            node = $from.nodeAfter;
+            start = range.from;
+            if (!node || range.to > start + node.nodeSize)
+                return;
+        }
+        let dom = view.nodeDOM(start);
+        if (!dom || !isElt(dom))
+            return;
+        let rect = dom.getBoundingClientRect(), base = docBase(view);
+        this.anchorRef = { dom: dom, node, from: range.from - start, to: range.to - start,
+            x: rect.left - base.x, y: rect.top - base.y };
+    }
     restoreAnchor() {
-        let base = docBase(this.view);
+        let { view } = this, ref = this.anchorRef, base = docBase(view);
+        let desc = ref && view.dom.contains(ref.dom) ? ref.dom.pmViewDesc : null;
+        if (ref && desc && desc.node && desc.node.eq(ref.node)) {
+            let start = desc.posBefore, rect = ref.dom.getBoundingClientRect();
+            this.anchorRange = { from: start + ref.from, to: start + ref.to };
+            this.anchorDoc = view.state.doc;
+            this.anchorOffset = { x: this.anchorOffset.x + (rect.left - base.x - ref.x),
+                y: this.anchorOffset.y + (rect.top - base.y - ref.y) };
+            ref.x = rect.left - base.x;
+            ref.y = rect.top - base.y;
+            return;
+        }
         let pos = this.view.posAtCoords({ left: this.anchorOffset.x + base.x, top: this.anchorOffset.y + base.y });
         if (!pos) {
             this.anchorRange = null;
@@ -3803,6 +3844,7 @@ class MouseDown {
                 : this.type == "doubleClick" ? getWordAt(doc, pos.pos)
                     : selectionForTripleClick(doc, pos.inside, false);
             this.anchorDoc = this.view.state.doc;
+            this.setAnchorRef();
         }
     }
 }
