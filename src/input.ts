@@ -32,6 +32,7 @@ export class InputState {
   lastTouch = 0
   activeTouch: {start: number, left: number, top: number} | null = null
   lastChromeDelete = 0
+  lastDeleteInput = 0
   composing = false
   compositionNode: Text | null = null
   composingTimeout = -1
@@ -981,6 +982,14 @@ handlers.beforeinput = (view, _event: Event) => {
   let event = _event as InputEvent
   // We should probably do more with beforeinput events, but support
   // is so spotty that I'm still waiting to see where they are going.
+
+  let deleting = event.inputType.startsWith("delete")
+  view.input.lastDeleteInput = deleting ? Date.now() : 0
+  // Firefox Android can briefly report a stale collapsed DOM selection
+  // right before a key from the virtual keyboard, which the state picks
+  // up. The browser deletes the actual (non-empty) DOM selection, so
+  // read it into the state before the DOM changes.
+  if (deleting && browser.android && !view.composing) view.domObserver.forceFlush(true)
 
   // Very specific hack to deal with backspace sometimes failing on
   // Chrome and Firefox Android when after an uneditable node.

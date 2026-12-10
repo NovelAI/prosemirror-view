@@ -123,7 +123,11 @@ export function readDOMChange(view: EditorView, from: number, to: number, selCha
 
   let change = findDiff(compare.content, parse.doc.content, parse.from, preferredPos, preferredSide)
   if (change) view.input.domChangeCount++
-  if ((browser.ios && view.input.lastIOSEnter > Date.now() - 225 || browser.android) &&
+  // The browser reported this change as a deletion, so don't mistake
+  // the result for an Enter press. Deleting a selection that ends in a
+  // later block can leave what looks like a new empty or split block.
+  let deleting = view.input.lastDeleteInput > Date.now() - 250
+  if (!deleting && (browser.ios && view.input.lastIOSEnter > Date.now() - 225 || browser.android) &&
       addedNodes.some(n => isElt(n) && !isInline.test(n.nodeName)) &&
       (!change || change.endA >= change.endB) &&
       dispatchKey(view, "Enter")) {
@@ -171,7 +175,7 @@ export function readDOMChange(view: EditorView, from: number, to: number, selCha
   // as being an iOS enter press), just dispatch an Enter key instead.
   if (((browser.ios && view.input.lastIOSEnter > Date.now() - 225 &&
         (!inlineChange || addedNodes.some(n => n.nodeName == "DIV" || n.nodeName == "P"))) ||
-       (!inlineChange && looksLikeEnter(parse.doc, $from.pos, $to.pos))) &&
+       (!inlineChange && !deleting && looksLikeEnter(parse.doc, $from.pos, $to.pos))) &&
       dispatchKey(view, "Enter")) {
     view.input.lastIOSEnter = 0
     return
@@ -199,7 +203,7 @@ export function readDOMChange(view: EditorView, from: number, to: number, selCha
   // leaving the cursor in the wrong place. When that happens, we drop
   // the new paragraph from the initial change, and fire a simulated
   // enter key afterwards.
-  if (browser.android && !inlineChange && $from.start() != $to.start() && $to.parentOffset == 0 && $from.depth == $to.depth &&
+  if (browser.android && !inlineChange && !deleting && $from.start() != $to.start() && $to.parentOffset == 0 && $from.depth == $to.depth &&
       parse.sel && parse.sel.anchor == parse.sel.head && parse.sel.head == change.endA) {
     change.endB -= 2
     $to = parse.doc.resolveNoCache(change.endB - parse.from)

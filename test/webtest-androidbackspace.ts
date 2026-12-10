@@ -40,3 +40,36 @@ describe("Android multi-block backspace", () => {
     ist(androidBackspace(doc(p("one"), blockquote(p("three"))), 12).keys, "")
   })
 })
+
+// Deleting a selection that starts at the start of a textblock and
+// runs to the end of the document can leave a single new empty
+// paragraph in the DOM. When the first deleted block differs from it
+// (here a heading, in practice a paragraph with a different id
+// attribute), the change looks like an inserted block.
+function deleteToEnd(d: PMNode, from: number, sendBeforeInput: boolean) {
+  let keys: string[] = []
+  let plugin = new Plugin({props: {handleKeyDown(_view, event) {
+    keys.push(event.key)
+    return false
+  }}})
+  let view = requireFocus(tempEditor({doc: d, plugins: [plugin]}))
+  view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, from, view.state.doc.content.size - 1)))
+  if (sendBeforeInput)
+    view.dom.dispatchEvent(new InputEvent("beforeinput", {inputType: "deleteContentBackward", bubbles: true, cancelable: true}))
+  let dom = view.dom, start = view.state.doc.resolve(from).index(0)
+  while (dom.childNodes.length > start) dom.removeChild(dom.lastChild!)
+  dom.appendChild(document.createElement("p")).appendChild(document.createElement("br"))
+  flush(view)
+  return {keys: keys.join(","), view}
+}
+
+describe("Deleting a selection to the end of the document", () => {
+  it("isn't read as Enter after a delete input", () => {
+    let {keys, view} = deleteToEnd(doc(p("one"), h1("two"), p("three")), 6, true)
+    ist(keys, "")
+    ist(view.state.doc, doc(p("one"), p()), eq)
+  })
+  it("is read as Enter without a delete input", () => {
+    ist(deleteToEnd(doc(p("one"), h1("two"), p("three")), 6, false).keys, "Enter")
+  })
+})
