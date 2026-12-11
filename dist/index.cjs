@@ -131,7 +131,7 @@ function hasNodeDesc(dom) {
   var isBlock = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : false;
   var desc;
   for (var cur = dom; cur; cur = cur.parentNode) if (desc = cur.pmViewDesc) break;
-  return desc && desc.node && (!isBlock || desc.node.isBlock) && (desc.dom == dom || desc.contentDOM == dom);
+  return desc && desc.node && !desc.node.isText && (!isBlock || desc.node.isBlock) && (desc.dom == dom || desc.contentDOM == dom);
 }
 function selectionCollapsed(domSel) {
   return domSel.focusNode && isEquivalentPosition(domSel.focusNode, domSel.focusOffset, domSel.anchorNode, domSel.anchorOffset);

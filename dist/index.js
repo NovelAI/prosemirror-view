@@ -127,12 +127,15 @@ function isOnEdge(node, offset, parent) {
     }
     return false;
 }
+// Text nodes are ignored, since positions just inside and just
+// outside of them are the same document position.
 function hasNodeDesc(dom, isBlock = false) {
     let desc;
     for (let cur = dom; cur; cur = cur.parentNode)
         if (desc = cur.pmViewDesc)
             break;
-    return desc && desc.node && (!isBlock || desc.node.isBlock) && (desc.dom == dom || desc.contentDOM == dom);
+    return desc && desc.node && !desc.node.isText && (!isBlock || desc.node.isBlock) &&
+        (desc.dom == dom || desc.contentDOM == dom);
 }
 // Work around Chrome issue https://bugs.chromium.org/p/chromium/issues/detail?id=447523
 // (isCollapsed inappropriately returns true in shadow dom)
