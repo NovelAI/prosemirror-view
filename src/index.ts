@@ -190,7 +190,8 @@ export class EditorView {
       this.lastHeight = this.dom.offsetHeight
     }
 
-    let oldScrollPos = scroll == "preserve" && updateSel && storeScrollPos(this)
+    let oldScrollPos = scroll == "preserve" && updateSel && this._props.preserveScrollPosition !== false &&
+        storeScrollPos(this)
 
     if (updateSel) this.domObserver.stopped(() => {
       // Work around an issue in Chrome where changing the DOM around
@@ -651,6 +652,11 @@ export interface EditorProps<P = any> {
   /// indicate that it did not handle the scrolling and further
   /// handlers or the default behavior should be tried.
   handleScrollToSelection?: (this: P, view: EditorView) => boolean
+
+  /// Determines whether the view tries to keep its content at the
+  /// same scroll position when it is updated. Only the view's own
+  /// props are checked for this. Defaults to true.
+  preserveScrollPosition?: boolean
 
   /// Determines whether an in-editor drag event should copy or move
   /// the selection. When not given, the event's `altKey` property is

@@ -5853,7 +5853,8 @@ class EditorView {
             updateSel = true;
             this.lastHeight = this.dom.offsetHeight;
         }
-        let oldScrollPos = scroll == "preserve" && updateSel && storeScrollPos(this);
+        let oldScrollPos = scroll == "preserve" && updateSel && this._props.preserveScrollPosition !== false &&
+            storeScrollPos(this);
         if (updateSel)
             this.domObserver.stopped(() => {
                 // Work around an issue in Chrome where changing the DOM around

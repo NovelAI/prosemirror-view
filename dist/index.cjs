@@ -5465,7 +5465,7 @@ var EditorView = function () {
         updateSel = true;
         this.lastHeight = this.dom.offsetHeight;
       }
-      var oldScrollPos = scroll == "preserve" && updateSel && storeScrollPos(this);
+      var oldScrollPos = scroll == "preserve" && updateSel && this._props.preserveScrollPosition !== false && storeScrollPos(this);
       if (updateSel) this.domObserver.stopped(function () {
         var forceSelUpdate = updateDoc && chrome && !_this14.composing && !prev.selection.empty && !state.selection.empty && selectionContextChanged(prev.selection, state.selection);
         if (updateDoc) {

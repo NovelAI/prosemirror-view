@@ -722,6 +722,12 @@ interface EditorProps<P = any> {
     */
     handleScrollToSelection?: (this: P, view: EditorView) => boolean;
     /**
+    Determines whether the view tries to keep its content at the
+    same scroll position when it is updated. Only the view's own
+    props are checked for this. Defaults to true.
+    */
+    preserveScrollPosition?: boolean;
+    /**
     Determines whether an in-editor drag event should copy or move
     the selection. When not given, the event's `altKey` property is
     used on macOS, `ctrlKey` on other platforms.
