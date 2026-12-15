@@ -401,4 +401,26 @@ describe("EditorView", () => {
     ist(view.state.selection.anchor, 19)
     ist(view.state.selection.head, 8)
   })
+
+  it("extends the mouse selection when dragging outside the editor", () => {
+    let view = tempEditor({doc: doc(p("one"), p("two"), p("three"))})
+    let mouse = (type: string, left: number, top: number) => {
+      ;(type == "mousedown" ? view.dom : document).dispatchEvent(new MouseEvent(type, {
+        clientX: left, clientY: top,
+        button: 0, buttons: type == "mouseup" ? 0 : 1, bubbles: true, cancelable: true
+      }))
+    }
+    let start = view.coordsAtPos(7), box = view.dom.getBoundingClientRect()
+    mouse("mousedown", start.left, (start.top + start.bottom) / 2)
+    mouse("mousemove", start.left, box.top - 50)
+    ist(view.state.selection.anchor, 7)
+    ist(view.state.selection.head, 5, "<")
+    mouse("mousemove", start.left, box.bottom + 50)
+    ist(view.state.selection.anchor, 7)
+    ist(view.state.selection.head, 10, ">")
+    mouse("mousemove", box.left - 50, (start.top + start.bottom) / 2)
+    ist(view.state.selection.anchor, 7)
+    ist(view.state.selection.head, 6)
+    mouse("mouseup", box.left - 50, (start.top + start.bottom) / 2)
+  })
 })

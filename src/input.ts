@@ -527,10 +527,24 @@ class MouseDown {
       this.mightDrag = false
     }
     if (!this.mightDrag) {
-      let pos = this.view.posAtCoords(eventCoords(event))
+      let coords = eventCoords(event)
+      let pos = this.view.posAtCoords(coords) || this.posOutside(coords)
       if (pos) this.select(pos)
     }
     event.preventDefault()
+  }
+
+  posOutside(coords: {left: number, top: number}) {
+    let {view} = this, box = view.dom.getBoundingClientRect()
+    if (box.right - box.left < 2 || box.bottom - box.top < 2) return null
+    let left = Math.max(box.left + 1, Math.min(box.right - 1, coords.left))
+    let top = Math.max(box.top + 1, Math.min(box.bottom - 1, coords.top))
+    if (left == coords.left && top == coords.top) return null
+    if (browser.mac && top != coords.top) {
+      let rtl = getComputedStyle(view.dom).direction == "rtl"
+      left = (top < coords.top) == rtl ? box.left + 1 : box.right - 1
+    }
+    return view.posAtCoords({left, top})
   }
 
   select(pos: {pos: number, inside: number, affinity: -1 | 0 | 1}) {

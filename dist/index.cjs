@@ -3624,10 +3624,29 @@ var MouseDown = function () {
         this.mightDrag = false;
       }
       if (!this.mightDrag) {
-        var pos = this.view.posAtCoords(eventCoords(event));
+        var coords = eventCoords(event);
+        var pos = this.view.posAtCoords(coords) || this.posOutside(coords);
         if (pos) this.select(pos);
       }
       event.preventDefault();
+    }
+  }, {
+    key: "posOutside",
+    value: function posOutside(coords) {
+      var view = this.view,
+        box = view.dom.getBoundingClientRect();
+      if (box.right - box.left < 2 || box.bottom - box.top < 2) return null;
+      var left = Math.max(box.left + 1, Math.min(box.right - 1, coords.left));
+      var top = Math.max(box.top + 1, Math.min(box.bottom - 1, coords.top));
+      if (left == coords.left && top == coords.top) return null;
+      if (mac && top != coords.top) {
+        var rtl = getComputedStyle(view.dom).direction == "rtl";
+        left = top < coords.top == rtl ? box.left + 1 : box.right - 1;
+      }
+      return view.posAtCoords({
+        left: left,
+        top: top
+      });
     }
   }, {
     key: "select",
