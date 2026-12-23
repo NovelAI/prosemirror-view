@@ -5497,7 +5497,7 @@ var EditorView = function () {
           }
           if (chromeKludge && (!_this14.trackWrites || !_this14.dom.contains(_this14.trackWrites))) forceSelUpdate = true;
         }
-        _this14.domSel.sync(forceSelUpdate);
+        if (_this14._props.keepDOMSelection && _this14._props.keepDOMSelection(_this14)) _this14.domSel.ignore();else _this14.domSel.sync(forceSelUpdate);
       });
       this.updatePluginViews(prev);
       if (((_a = this.dragging) === null || _a === void 0 ? void 0 : _a.node) && !prev.doc.eq(state.doc)) this.updateDraggedNode(this.dragging, prev);

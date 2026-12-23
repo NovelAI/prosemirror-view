@@ -728,6 +728,14 @@ interface EditorProps<P = any> {
     */
     preserveScrollPosition?: boolean;
     /**
+    Determines whether the view leaves the DOM selection as it is
+    when it is updated, rather than setting it to match the state's
+    selection. Can be used to keep a touch selection handle drag
+    going, since setting the selection ends it. Only the view's own
+    props are checked for this.
+    */
+    keepDOMSelection?: (view: EditorView) => boolean;
+    /**
     Determines whether an in-editor drag event should copy or move
     the selection. When not given, the event's `altKey` property is
     used on macOS, `ctrlKey` on other platforms.

@@ -5894,7 +5894,10 @@ class EditorView {
                     if (chromeKludge && (!this.trackWrites || !this.dom.contains(this.trackWrites)))
                         forceSelUpdate = true;
                 }
-                this.domSel.sync(forceSelUpdate);
+                if (this._props.keepDOMSelection && this._props.keepDOMSelection(this))
+                    this.domSel.ignore();
+                else
+                    this.domSel.sync(forceSelUpdate);
             });
         this.updatePluginViews(prev);
         if (((_a = this.dragging) === null || _a === void 0 ? void 0 : _a.node) && !prev.doc.eq(state.doc))

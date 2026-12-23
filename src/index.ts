@@ -214,7 +214,8 @@ export class EditorView {
         }
         if (chromeKludge && (!this.trackWrites || !this.dom.contains(this.trackWrites))) forceSelUpdate = true
       }
-      this.domSel.sync(forceSelUpdate)
+      if (this._props.keepDOMSelection && this._props.keepDOMSelection(this)) this.domSel.ignore()
+      else this.domSel.sync(forceSelUpdate)
     })
 
     this.updatePluginViews(prev)
@@ -657,6 +658,13 @@ export interface EditorProps<P = any> {
   /// same scroll position when it is updated. Only the view's own
   /// props are checked for this. Defaults to true.
   preserveScrollPosition?: boolean
+
+  /// Determines whether the view leaves the DOM selection as it is
+  /// when it is updated, rather than setting it to match the state's
+  /// selection. Can be used to keep a touch selection handle drag
+  /// going, since setting the selection ends it. Only the view's own
+  /// props are checked for this.
+  keepDOMSelection?: (view: EditorView) => boolean
 
   /// Determines whether an in-editor drag event should copy or move
   /// the selection. When not given, the event's `altKey` property is
